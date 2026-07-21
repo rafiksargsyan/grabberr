@@ -1,0 +1,24 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-fix-stored-ins3-column
+      author: rsargsyan
+      preConditions:
+        - onFail: MARK_RAN
+          columnExists:
+            tableName: cached_file
+            columnName: stored_in_s3
+      changes:
+        - sql:
+            sql: ALTER TABLE cached_file RENAME COLUMN stored_in_s3 TO stored_ins3;
+
+  - changeSet:
+      id: 002-fix-s3expires-at-column
+      author: rsargsyan
+      preConditions:
+        - onFail: MARK_RAN
+          columnExists:
+            tableName: cached_file
+            columnName: s3_expires_at
+      changes:
+        - sql:
+            sql: ALTER TABLE cached_file RENAME COLUMN s3_expires_at TO s3expires_at;
