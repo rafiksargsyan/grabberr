@@ -22,3 +22,27 @@ databaseChangeLog:
       changes:
         - sql:
             sql: ALTER TABLE cached_file RENAME COLUMN s3_expires_at TO s3expires_at;
+
+  - changeSet:
+      id: 002-fix-info-hashv2-column
+      author: rsargsyan
+      preConditions:
+        - onFail: MARK_RAN
+          columnExists:
+            tableName: torrent
+            columnName: info_hash_v2
+      changes:
+        - sql:
+            sql: ALTER TABLE torrent RENAME COLUMN info_hash_v2 TO info_hashv2;
+
+  - changeSet:
+      id: 002-fix-torrents3key-column
+      author: rsargsyan
+      preConditions:
+        - onFail: MARK_RAN
+          columnExists:
+            tableName: torrent
+            columnName: torrent_s3_key
+      changes:
+        - sql:
+            sql: ALTER TABLE torrent RENAME COLUMN torrent_s3_key TO torrents3key;
