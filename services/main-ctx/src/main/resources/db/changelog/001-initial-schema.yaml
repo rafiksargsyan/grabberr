@@ -1,0 +1,140 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-initial-schema
+      author: rsargsyan
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              CREATE TABLE account (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                PRIMARY KEY (id)
+              );
+
+              CREATE TABLE principal (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                external_id VARCHAR(255),
+                full_name VARCHAR(127),
+                PRIMARY KEY (id),
+                CONSTRAINT uq_principal_external_id UNIQUE (external_id)
+              );
+
+              CREATE TABLE user_profile (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                account_id BIGINT NOT NULL,
+                principal_id BIGINT NOT NULL,
+                full_name VARCHAR(127) NOT NULL,
+                PRIMARY KEY (id),
+                CONSTRAINT fk_user_profile_account FOREIGN KEY (account_id) REFERENCES account (id),
+                CONSTRAINT fk_user_profile_principal FOREIGN KEY (principal_id) REFERENCES principal (id)
+              );
+
+              CREATE TABLE api_key (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                account_id BIGINT NOT NULL,
+                hashed_key VARCHAR(255) NOT NULL,
+                user_profile_id BIGINT NOT NULL,
+                disabled BOOLEAN NOT NULL DEFAULT FALSE,
+                last_access_time TIMESTAMPTZ,
+                description VARCHAR(127),
+                PRIMARY KEY (id),
+                CONSTRAINT uq_api_key_hashed_key UNIQUE (hashed_key),
+                CONSTRAINT fk_api_key_account FOREIGN KEY (account_id) REFERENCES account (id),
+                CONSTRAINT fk_api_key_user_profile FOREIGN KEY (user_profile_id) REFERENCES user_profile (id)
+              );
+
+              CREATE TABLE torrent (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                info_hash VARCHAR(255) NOT NULL,
+                info_hash_v2 VARCHAR(255),
+                download_url TEXT,
+                torrent_s3_key VARCHAR(255),
+                status VARCHAR(30) NOT NULL,
+                files JSONB,
+                PRIMARY KEY (id),
+                CONSTRAINT uq_torrent_info_hash UNIQUE (info_hash)
+              );
+
+              CREATE TABLE cached_file (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                torrent_id BIGINT NOT NULL,
+                file_index INTEGER NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                path VARCHAR(255),
+                s3_key VARCHAR(255),
+                file_size_bytes BIGINT,
+                stored_in_s3 BOOLEAN NOT NULL DEFAULT FALSE,
+                progress FLOAT,
+                metadata TEXT,
+                downloaded_at TIMESTAMPTZ,
+                downloading_at TIMESTAMPTZ,
+                completed_at TIMESTAMPTZ,
+                last_polled_at TIMESTAMPTZ,
+                transferring_started_at TIMESTAMPTZ,
+                transfer_retry_count INTEGER NOT NULL DEFAULT 0,
+                s3_expires_at TIMESTAMPTZ,
+                submitted_at TIMESTAMPTZ,
+                PRIMARY KEY (id),
+                CONSTRAINT uq_cached_file_torrent_file UNIQUE (torrent_id, file_index),
+                CONSTRAINT fk_cached_file_torrent FOREIGN KEY (torrent_id) REFERENCES torrent (id)
+              );
+
+              CREATE TABLE torrent_download (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                account_id BIGINT NOT NULL,
+                torrent_id BIGINT NOT NULL,
+                PRIMARY KEY (id),
+                CONSTRAINT fk_torrent_download_account FOREIGN KEY (account_id) REFERENCES account (id),
+                CONSTRAINT fk_torrent_download_torrent FOREIGN KEY (torrent_id) REFERENCES torrent (id)
+              );
+
+              CREATE TABLE cached_file_claim (
+                id BIGINT NOT NULL,
+                version BIGINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                account_id BIGINT NOT NULL,
+                cached_file_id BIGINT NOT NULL,
+                PRIMARY KEY (id),
+                CONSTRAINT uq_cached_file_claim_file_account UNIQUE (cached_file_id, account_id),
+                CONSTRAINT fk_cached_file_claim_account FOREIGN KEY (account_id) REFERENCES account (id),
+                CONSTRAINT fk_cached_file_claim_cached_file FOREIGN KEY (cached_file_id) REFERENCES cached_file (id)
+              );
+
+              CREATE TABLE scheduled_tasks (
+                task_name TEXT NOT NULL,
+                task_instance TEXT NOT NULL,
+                task_data BYTEA,
+                execution_time TIMESTAMPTZ NOT NULL,
+                picked BOOLEAN NOT NULL,
+                picked_by TEXT,
+                last_success TIMESTAMPTZ,
+                last_failure TIMESTAMPTZ,
+                consecutive_failures INTEGER,
+                last_failure_cause TEXT,
+                last_heartbeat TIMESTAMPTZ,
+                version BIGINT NOT NULL,
+                PRIMARY KEY (task_name, task_instance)
+              );
