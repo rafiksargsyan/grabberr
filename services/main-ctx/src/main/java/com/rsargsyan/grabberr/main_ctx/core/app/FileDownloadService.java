@@ -495,6 +495,21 @@ public class FileDownloadService {
           return;
         }
       } else {
+        var currentProgress = torrentClient.getFileProgress(infoHash, cf.getFileIndex());
+        if (currentProgress.progress() >= 1.0f) {
+          cf.updateProgress(1.0f);
+          String relativePath = torrentClient.getRelativeFilePath(infoHash, cf.getFileIndex());
+          String fileUrl = downloadsBaseUrl + "/" + relativePath;
+          String metadata = runFfprobe(fileUrl);
+          cf.markDownloaded(relativePath, metadata);
+          log.info("CachedFile [{}] downloaded, metadata={}", cf.getId(), metadata != null ? "captured" : "unavailable");
+          cachedFileRepository.save(cf);
+          boolean anyActive = cachedFileRepository.existsByTorrentIdAndStatusIn(cf.getTorrent().getId(), ACTIVE_STATUSES);
+          if (!anyActive) {
+            torrentClient.removeTorrent(cf.getTorrent().getEffectiveHash(), true);
+          }
+          return;
+        }
         java.util.Optional<String> state = torrentClient.getTorrentState(infoHash);
         if (state.map(s -> s.startsWith("stopped") || s.startsWith("paused")).orElse(false)) {
           log.info("Torrent [{}] is in stopped state — disabling all files before enabling target", infoHash);
