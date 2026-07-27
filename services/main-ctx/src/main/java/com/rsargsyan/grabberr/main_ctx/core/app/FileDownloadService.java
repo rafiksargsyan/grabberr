@@ -216,7 +216,13 @@ public class FileDownloadService {
   }
 
   private void cancelIfNoClaims(CachedFile cf) {
-    if (cf.getStatus() == FileDownloadStatus.DONE) return;
+    if (cf.getStatus() == FileDownloadStatus.DONE) {
+      if (cf.isStoredInS3() && !cachedFileClaimRepository.existsByCachedFile_Id(cf.getId())) {
+        log.info("CachedFile [{}] has no remaining claims, expiring S3 object early", cf.getId());
+        expireS3Storage(cf);
+      }
+      return;
+    }
     if (!cachedFileClaimRepository.existsByCachedFile_Id(cf.getId())) {
       if (cf.getStatus() == FileDownloadStatus.TRANSFERRING) {
         log.info("CachedFile [{}] has no remaining claims, cancelling transfer", cf.getId());
@@ -260,15 +266,19 @@ public class FileDownloadService {
     Long cachedFileId = TSIDValidator.validate(cachedFileIdStr);
     CachedFile cf = cachedFileRepository.findById(cachedFileId).orElse(null);
     if (cf == null || cf.getStatus() != FileDownloadStatus.DONE || !cf.isStoredInS3()) return;
+    expireS3Storage(cf);
+  }
+
+  private void expireS3Storage(CachedFile cf) {
     try {
       objectStorageClient.delete(s3Key(cf));
     } catch (Exception e) {
-      log.warn("Failed to delete S3 object [{}] for cachedFile=[{}]", s3Key(cf), cachedFileId, e);
+      log.warn("Failed to delete S3 object [{}] for cachedFile=[{}]", s3Key(cf), cf.getId(), e);
       return;
     }
     cf.expireS3();
     cachedFileRepository.save(cf);
-    log.info("Expired S3 object for cachedFile=[{}] s3Key=[{}]", cachedFileId, s3Key(cf));
+    log.info("Expired S3 object for cachedFile=[{}] s3Key=[{}]", cf.getId(), s3Key(cf));
   }
 
   public void pollFileDownloads() {
