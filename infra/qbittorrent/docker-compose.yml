@@ -7,17 +7,19 @@ services:
       - /dev/net/tun:/dev/net/tun
     environment:
       - VPN_SERVICE_PROVIDER=${VPN_SERVICE_PROVIDER:-protonvpn}
-      - VPN_TYPE=${VPN_TYPE:-wireguard}
+      - VPN_TYPE=${VPN_TYPE:-openvpn}
       - WIREGUARD_PRIVATE_KEY=${WIREGUARD_PRIVATE_KEY}
       - OPENVPN_USER=${OPENVPN_USER}
       - OPENVPN_PASSWORD=${OPENVPN_PASSWORD}
-      - SERVER_COUNTRIES=${VPN_SERVER_COUNTRIES:-Netherlands}
+      - SERVER_COUNTRIES=${VPN_SERVER_COUNTRIES:-Switzerland}
+      - DOT=off
+      - DNS_ADDRESS=8.8.8.8
     ports:
       - "${QBITTORRENT_PORT:-5080}:5080"
     restart: unless-stopped
 
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:5.1.4
+    image: lscr.io/linuxserver/qbittorrent:5.2.3
     network_mode: "service:gluetun"
     environment:
       - PUID=1000
@@ -41,11 +43,11 @@ services:
     restart: unless-stopped
 
   transfer-agent:
-    build: ../transfer-agent
+    image: rsargsyan/grabberr-transfer-agent:latest
     environment:
-      - TRANSFER_AGENT_BUCKET=${S3_BUCKET}
-      - RCLONE_CONFIG_S3_TYPE=s3
-      - RCLONE_CONFIG_S3_PROVIDER=Other
+      - TRANSFER_AGENT_BUCKET=${S3_BUCKET:-grabberr}
+      - RCLONE_CONFIG_S3_TYPE=${RCLONE_CONFIG_S3_TYPE:-s3}
+      - RCLONE_CONFIG_S3_PROVIDER=${RCLONE_CONFIG_S3_PROVIDER:-Other}
       - RCLONE_CONFIG_S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
       - RCLONE_CONFIG_S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
       - RCLONE_CONFIG_S3_REGION=${S3_REGION}

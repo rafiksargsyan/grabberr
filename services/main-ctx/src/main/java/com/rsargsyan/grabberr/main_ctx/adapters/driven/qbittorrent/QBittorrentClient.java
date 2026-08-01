@@ -50,7 +50,12 @@ public class QBittorrentClient implements TorrentClient {
   private String password;
 
   private volatile String sid;
+  private volatile String sidCookieName = "SID";
   private RestClient restClient;
+
+  private String sidCookie(String sid) {
+    return sidCookieName + "=" + sid;
+  }
 
   @PostConstruct
   public void init() {
@@ -75,7 +80,7 @@ public class QBittorrentClient implements TorrentClient {
     var response = withSession(sid ->
         restClient.post()
             .uri("/api/v2/torrents/add")
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .header(HttpHeaders.CONTENT_TYPE, contentType)
             .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(multipartBody.length))
             .body(multipartBody)
@@ -135,7 +140,7 @@ public class QBittorrentClient implements TorrentClient {
       List<QbtFile> files = withSession(sid ->
           restClient.get()
               .uri("/api/v2/torrents/files?hash={hash}", infoHash)
-              .header(HttpHeaders.COOKIE, "SID=" + sid)
+              .header(HttpHeaders.COOKIE, sidCookie(sid))
               .retrieve()
               .body(new org.springframework.core.ParameterizedTypeReference<List<QbtFile>>() {})
       );
@@ -166,7 +171,7 @@ public class QBittorrentClient implements TorrentClient {
     return withSession(sid ->
         restClient.get()
             .uri("/api/v2/torrents/export?hash={hash}", infoHash)
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .retrieve()
             .body(byte[].class)
     );
@@ -184,7 +189,7 @@ public class QBittorrentClient implements TorrentClient {
     List<QbtFile> files = withSession(sid ->
         restClient.get()
             .uri("/api/v2/torrents/files?hash={hash}", infoHash)
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .retrieve()
             .body(new org.springframework.core.ParameterizedTypeReference<List<QbtFile>>() {})
     );
@@ -201,7 +206,7 @@ public class QBittorrentClient implements TorrentClient {
     List<QbtFile> files = withSession(sid ->
         restClient.get()
             .uri("/api/v2/torrents/files?hash={hash}", infoHash)
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .retrieve()
             .body(new org.springframework.core.ParameterizedTypeReference<List<QbtFile>>() {})
     );
@@ -225,7 +230,7 @@ public class QBittorrentClient implements TorrentClient {
       List<QbtTorrentInfo> result = withSession(sid ->
           restClient.get()
               .uri("/api/v2/torrents/info?hashes={hash}", infoHash)
-              .header(HttpHeaders.COOKIE, "SID=" + sid)
+              .header(HttpHeaders.COOKIE, sidCookie(sid))
               .retrieve()
               .body(new org.springframework.core.ParameterizedTypeReference<List<QbtTorrentInfo>>() {})
       );
@@ -243,7 +248,7 @@ public class QBittorrentClient implements TorrentClient {
       List<QbtTorrentInfo> result = withSession(sid ->
           restClient.get()
               .uri("/api/v2/torrents/info?hashes={hash}", infoHash)
-              .header(HttpHeaders.COOKIE, "SID=" + sid)
+              .header(HttpHeaders.COOKIE, sidCookie(sid))
               .retrieve()
               .body(new org.springframework.core.ParameterizedTypeReference<List<QbtTorrentInfo>>() {})
       );
@@ -260,7 +265,7 @@ public class QBittorrentClient implements TorrentClient {
     QbtMainData data = withSession(sid ->
         restClient.get()
             .uri("/api/v2/sync/maindata")
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .retrieve()
             .body(QbtMainData.class)
     );
@@ -275,7 +280,7 @@ public class QBittorrentClient implements TorrentClient {
     List<QbtTorrentHashInfo> all = withSession(sid ->
         restClient.get()
             .uri("/api/v2/torrents/info")
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .retrieve()
             .body(new org.springframework.core.ParameterizedTypeReference<List<QbtTorrentHashInfo>>() {})
     );
@@ -297,7 +302,7 @@ public class QBittorrentClient implements TorrentClient {
     var response = withSession(sid ->
         restClient.post()
             .uri(uri)
-            .header(HttpHeaders.COOKIE, "SID=" + sid)
+            .header(HttpHeaders.COOKIE, sidCookie(sid))
             .contentType(MediaType.APPLICATION_FORM_URLENCODED)
             .body(body)
             .retrieve()
@@ -343,8 +348,10 @@ public class QBittorrentClient implements TorrentClient {
     List<String> cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
     if (cookies != null) {
       for (String cookie : cookies) {
-        if (cookie.startsWith("SID=")) {
-          sid = cookie.split(";")[0].substring(4);
+        String name = cookie.split("=", 2)[0];
+        if (name.equals("SID") || name.startsWith("QBT_SID_")) {
+          sidCookieName = name;
+          sid = cookie.split(";")[0].substring(name.length() + 1);
           log.info("qBittorrent login successful, SID obtained");
           return sid;
         }
