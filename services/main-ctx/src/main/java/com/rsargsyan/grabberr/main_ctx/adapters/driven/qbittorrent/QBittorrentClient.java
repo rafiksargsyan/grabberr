@@ -67,8 +67,15 @@ public class QBittorrentClient implements TorrentClient {
   @Override
   public void addTorrent(String infoHash, String downloadUrl) {
     String body = "urls=" + encode(downloadUrl) + "&savepath=/downloads&stopCondition=MetadataReceived";
-    var response = postFormWithResponse("/api/v2/torrents/add", body);
-    logAddResponse(infoHash, response);
+    try {
+      var response = postFormWithResponse("/api/v2/torrents/add", body);
+      logAddResponse(infoHash, response);
+    } catch (HttpClientErrorException.Conflict e) {
+      // Newer qBittorrent WebUI API versions return 409 instead of a 200 "Fails." body when
+      // the torrent's already added - functionally the same outcome as "Fails.", so treat it
+      // the same way rather than letting it propagate and fail the whole submit/retry call.
+      log.warn("addTorrent [{}]: qBittorrent returned 409 Conflict (already added)", infoHash);
+    }
   }
 
   @Override
@@ -77,17 +84,21 @@ public class QBittorrentClient implements TorrentClient {
     byte[] multipartBody = buildMultipartBody(infoHash, torrentFileBytes, boundary);
     String contentType = "multipart/form-data; boundary=" + boundary;
 
-    var response = withSession(sid ->
-        restClient.post()
-            .uri("/api/v2/torrents/add")
-            .header(HttpHeaders.COOKIE, sidCookie(sid))
-            .header(HttpHeaders.CONTENT_TYPE, contentType)
-            .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(multipartBody.length))
-            .body(multipartBody)
-            .retrieve()
-            .toEntity(String.class)
-    );
-    logAddResponse(infoHash, response.getBody());
+    try {
+      var response = withSession(sid ->
+          restClient.post()
+              .uri("/api/v2/torrents/add")
+              .header(HttpHeaders.COOKIE, sidCookie(sid))
+              .header(HttpHeaders.CONTENT_TYPE, contentType)
+              .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(multipartBody.length))
+              .body(multipartBody)
+              .retrieve()
+              .toEntity(String.class)
+      );
+      logAddResponse(infoHash, response.getBody());
+    } catch (HttpClientErrorException.Conflict e) {
+      log.warn("addTorrent [{}]: qBittorrent returned 409 Conflict (already added)", infoHash);
+    }
   }
 
   private static byte[] buildMultipartBody(String infoHash, byte[] fileBytes, String boundary) {
