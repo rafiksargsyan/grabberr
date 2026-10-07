@@ -286,11 +286,20 @@ public class TorrentDownloadService {
     return "torrents/" + infoHash + ".torrent";
   }
 
+  // Idempotent: submitByUrl/submitByFile can both be called more than once for the same
+  // torrent+account (a retried request, overlapping scan/process runs, ...) - without this
+  // check each call would insert a second TorrentDownload row, and every later lookup by
+  // (infoHash, account) would start throwing NonUniqueResultException since that query assumes
+  // a single result.
   private TorrentDownloadDTO createTorrentDownload(Torrent torrent, String accountIdStr) {
-    Account account = accountRepository.findById(TSIDValidator.validate(accountIdStr))
-        .orElseThrow(ResourceNotFoundException::new);
-    TorrentDownload torrentDownload = new TorrentDownload(account, torrent);
-    torrentDownloadRepository.save(torrentDownload);
-    return TorrentDownloadDTO.from(torrentDownload);
+    Long accountId = TSIDValidator.validate(accountIdStr);
+    return torrentDownloadRepository.findByTorrent_IdAndAccount_Id(torrent.getId(), accountId)
+        .map(TorrentDownloadDTO::from)
+        .orElseGet(() -> {
+          Account account = accountRepository.findById(accountId).orElseThrow(ResourceNotFoundException::new);
+          TorrentDownload torrentDownload = new TorrentDownload(account, torrent);
+          torrentDownloadRepository.save(torrentDownload);
+          return TorrentDownloadDTO.from(torrentDownload);
+        });
   }
 }
