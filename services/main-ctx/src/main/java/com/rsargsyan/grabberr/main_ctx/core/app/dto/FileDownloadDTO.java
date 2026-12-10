@@ -18,9 +18,11 @@ public record FileDownloadDTO(
     Instant downloadingAt,
     Instant downloadedAt,
     Instant transferringStartedAt,
-    String metadata
+    String metadata,
+    // The requesting account asked for this file to be cached once downloaded.
+    boolean cacheRequested
 ) {
-  public static FileDownloadDTO from(CachedFile cf, String signedUrl) {
+  public static FileDownloadDTO from(CachedFile cf, String signedUrl, boolean cacheRequested) {
     return new FileDownloadDTO(
         cf.getStrId(),
         cf.getFileIndex(),
@@ -34,7 +36,8 @@ public record FileDownloadDTO(
         cf.getDownloadingAt(),
         cf.getDownloadedAt(),
         cf.getTransferringStartedAt(),
-        cf.getMetadata()
+        cf.getMetadata(),
+        cacheRequested
     );
   }
 }

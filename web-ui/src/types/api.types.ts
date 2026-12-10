@@ -40,4 +40,6 @@ export interface FileDownloadDTO {
   s3ExpiresAt: string | null;
   createdAt: string;
   metadata: string | null;
+  /** This account asked for the file to be cached once it is downloaded. */
+  cacheRequested?: boolean;
 }

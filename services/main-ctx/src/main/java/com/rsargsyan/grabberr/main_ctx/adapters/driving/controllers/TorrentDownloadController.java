@@ -73,9 +73,10 @@ public class TorrentDownloadController {
 
   @PutMapping("/{id}/file/{fileIndex}")
   public ResponseEntity<FileDownloadDTO> claimFile(@PathVariable String id,
-                                                   @PathVariable int fileIndex) {
+                                                   @PathVariable int fileIndex,
+                                                   @RequestParam(defaultValue = "false") boolean cache) {
     String accountId = UserContextHolder.get().getAccountId();
-    return ResponseEntity.ok(fileDownloadService.claim(id, fileIndex, accountId));
+    return ResponseEntity.ok(fileDownloadService.claim(id, fileIndex, accountId, cache));
   }
 
   @GetMapping("/{id}/file/{fileIndex}")

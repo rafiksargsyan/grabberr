@@ -1,0 +1,31 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-dedupe-torrent-download
+      author: rsargsyan
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              -- Keep the oldest row per (torrent_id, account_id); drop any later duplicates
+              -- created before the application-level idempotency check existed.
+              DELETE FROM torrent_download td
+              USING torrent_download older
+              WHERE td.torrent_id = older.torrent_id
+                AND td.account_id = older.account_id
+                AND td.id > older.id;
+
+  - changeSet:
+      id: 003-unique-torrent-download-torrent-account
+      author: rsargsyan
+      preConditions:
+        - onFail: MARK_RAN
+          not:
+            - uniqueConstraintExists:
+                tableName: torrent_download
+                constraintName: uq_torrent_download_torrent_account
+      changes:
+        - addUniqueConstraint:
+            tableName: torrent_download
+            columnNames: torrent_id, account_id
+            constraintName: uq_torrent_download_torrent_account

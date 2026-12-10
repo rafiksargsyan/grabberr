@@ -50,6 +50,10 @@ public class FileDownloadService {
   @Value("${grabberr.transfer-min-speed-bps:1048576}")
   private long transferMinSpeedBps;
 
+  // Floor for the size-based transfer timeout: small files would otherwise get ~0s.
+  @Value("${grabberr.transfer-min-timeout:PT10M}")
+  private Duration transferMinTimeout;
+
   @Value("${grabberr.transfer-backoff-initial-delay:PT1M}")
   private Duration transferBackoffInitialDelay;
 
@@ -102,6 +106,16 @@ public class FileDownloadService {
 
   @Transactional
   public FileDownloadDTO claim(String torrentDownloadIdStr, int fileIndex, String accountIdStr) {
+    return claim(torrentDownloadIdStr, fileIndex, accountIdStr, false);
+  }
+
+  /**
+   * Claims a file for download. With {@code cache}, the claim also asks for the file to be cached
+   * (transferred to S3) as soon as it is downloaded - no need to call /cache inside the short
+   * DOWNLOADED window.
+   */
+  @Transactional
+  public FileDownloadDTO claim(String torrentDownloadIdStr, int fileIndex, String accountIdStr, boolean cache) {
     TorrentDownload torrentDownload = findTorrentDownload(torrentDownloadIdStr, accountIdStr);
 
     if (torrentDownload.getTorrent().getStatus() != TorrentStatus.READY) {
@@ -134,10 +148,20 @@ public class FileDownloadService {
       eventPublisher.publishEvent(new CachedFileSubmittedEvent(cachedFile.getId()));
     }
 
-    cachedFileClaimRepository.findByCachedFile_IdAndAccount_Id(cachedFile.getId(), account.getId())
+    CachedFileClaim claim = cachedFileClaimRepository.findByCachedFile_IdAndAccount_Id(cachedFile.getId(), account.getId())
         .orElseGet(() -> cachedFileClaimRepository.save(new CachedFileClaim(account, cachedFile)));
 
-    return toDTO(cachedFile);
+    if (cache) {
+      claim.requestCache();
+      cachedFileClaimRepository.save(claim);
+      // Already downloaded: start the transfer now instead of waiting for the next poll.
+      if (cachedFile.getStatus() == FileDownloadStatus.DOWNLOADED) {
+        startTransfer(cachedFile);
+        cachedFileRepository.save(cachedFile);
+      }
+    }
+
+    return toDTO(cachedFile, claim.isCacheRequested());
   }
 
   @Transactional
@@ -154,24 +178,37 @@ public class FileDownloadService {
         });
   }
 
+  /**
+   * Asks for the file to be cached, in any state: before/while downloading the request is recorded
+   * on the account's claim and the transfer starts once the download completes; when DOWNLOADED it
+   * starts now; a file that is no longer available (DONE without S3, FAILED) is downloaded again
+   * and then cached; TRANSFERRING / cached files are left as they are.
+   */
   @Transactional
   public FileDownloadDTO cacheFile(String torrentDownloadIdStr, int fileIndex, String accountIdStr) {
-    TorrentDownload torrentDownload = findTorrentDownload(torrentDownloadIdStr, accountIdStr);
-    CachedFile cf = cachedFileRepository
-        .findByTorrentIdAndFileIndex(torrentDownload.getTorrent().getId(), fileIndex)
-        .orElseThrow(ResourceNotFoundException::new);
-    if (cf.getStatus() != FileDownloadStatus.DOWNLOADED) {
-      return toDTO(cf);
-    }
+    return claim(torrentDownloadIdStr, fileIndex, accountIdStr, true);
+  }
+
+  /** Starts the S3 transfer of a DOWNLOADED file. Returns false if it couldn't start (retried later). */
+  private boolean startTransfer(CachedFile cf) {
     try {
       String s3Key = cf.getTorrent().getInfoHash() + "/" + cf.getFileIndex() + extension(cf.getPath());
       fileTransferClient.startTransfer(cf.getPath(), s3Key);
       cf.markTransferring(cf.getPath(), s3Key);
-      cachedFileRepository.save(cf);
+      return true;
     } catch (Exception e) {
       log.warn("startTransfer [{}]: failed, will retry", cf.getPath(), e);
+      return false;
     }
-    return toDTO(cf);
+  }
+
+  /** Right after a download completes: start caching if any claim asked for it. */
+  private void startTransferIfRequested(CachedFile cf) {
+    if (cf.getStatus() == FileDownloadStatus.DOWNLOADED
+        && cachedFileClaimRepository.existsByCachedFile_IdAndCacheRequestedTrue(cf.getId())) {
+      log.info("CachedFile [{}] downloaded and caching was requested, starting transfer", cf.getId());
+      startTransfer(cf);
+    }
   }
 
   @Transactional
@@ -179,7 +216,8 @@ public class FileDownloadService {
     TorrentDownload torrentDownload = findTorrentDownload(torrentDownloadIdStr, accountIdStr);
     List<CachedFile> files = cachedFileRepository.findByTorrentId(torrentDownload.getTorrent().getId());
     files.forEach(this::expireIfS3Missing);
-    return files.stream().map(this::toDTO).toList();
+    Long accountId = TSIDValidator.validate(accountIdStr);
+    return files.stream().map(cf -> toDTO(cf, isCacheRequested(cf, accountId))).toList();
   }
 
   @Transactional
@@ -191,7 +229,7 @@ public class FileDownloadService {
         .filter(c -> cachedFileClaimRepository.findByCachedFile_IdAndAccount_Id(c.getId(), accountId).isPresent())
         .orElseThrow(ResourceNotFoundException::new);
     expireIfS3Missing(cf);
-    return toDTO(cf);
+    return toDTO(cf, isCacheRequested(cf, accountId));
   }
 
   @Transactional
@@ -409,7 +447,7 @@ public class FileDownloadService {
         .findFirst().orElse(0L);
 
     Duration transferTimeout = fileSizeBytes > 0
-        ? Duration.ofSeconds(fileSizeBytes / transferMinSpeedBps)
+        ? max(Duration.ofSeconds(fileSizeBytes / transferMinSpeedBps), transferMinTimeout)
         : downloadTimeout;
 
     Instant startedAt = cf.getTransferringStartedAt() != null ? cf.getTransferringStartedAt() : cf.getCreatedAt();
@@ -513,6 +551,7 @@ public class FileDownloadService {
           String metadata = runFfprobe(fileUrl);
           cf.markDownloaded(relativePath, metadata);
           log.info("CachedFile [{}] downloaded, metadata={}", cf.getId(), metadata != null ? "captured" : "unavailable");
+          startTransferIfRequested(cf);
           cachedFileRepository.save(cf);
           boolean anyActive = cachedFileRepository.existsByTorrentIdAndStatusIn(cf.getTorrent().getId(), ACTIVE_STATUSES);
           if (!anyActive) {
@@ -550,6 +589,7 @@ public class FileDownloadService {
         String metadata = runFfprobe(fileUrl);
         cf.markDownloaded(relativePath, metadata);
         log.info("CachedFile [{}] downloaded, metadata={}", cf.getId(), metadata != null ? "captured" : "unavailable");
+        startTransferIfRequested(cf);
       }
     }
     cachedFileRepository.save(cf);
@@ -566,6 +606,13 @@ public class FileDownloadService {
     Long cachedFileId = TSIDValidator.validate(cachedFileIdStr);
     CachedFile cf = cachedFileRepository.findById(cachedFileId).orElse(null);
     if (cf == null || cf.getStatus() != FileDownloadStatus.DOWNLOADED) return;
+    if (cachedFileClaimRepository.existsByCachedFile_IdAndCacheRequestedTrue(cf.getId())) {
+      // Caching was requested but the transfer didn't start yet (or failed to start): retry every
+      // poll and keep the local file until it does, regardless of the DOWNLOADED TTL.
+      startTransfer(cf);
+      cachedFileRepository.save(cf);
+      return;
+    }
     if (cf.getDownloadedAt() != null && cf.getDownloadedAt().plus(downloadedFileTtl).isBefore(Instant.now())) {
       log.info("CachedFile [{}] DOWNLOADED TTL expired, marking done", cf.getId());
       long sizeBytes = cf.getTorrent().getFiles().stream()
@@ -607,10 +654,20 @@ public class FileDownloadService {
   }
 
   private FileDownloadDTO toDTO(CachedFile cf) {
+    return toDTO(cf, false);
+  }
+
+  private FileDownloadDTO toDTO(CachedFile cf, boolean cacheRequested) {
     String signedUrl = cf.getStatus() == FileDownloadStatus.DONE && cf.isStoredInS3()
         ? objectStorageClient.generateSignedUrl(s3Key(cf))
         : null;
-    return FileDownloadDTO.from(cf, signedUrl);
+    return FileDownloadDTO.from(cf, signedUrl, cacheRequested);
+  }
+
+  private boolean isCacheRequested(CachedFile cf, Long accountId) {
+    return cachedFileClaimRepository.findByCachedFile_IdAndAccount_Id(cf.getId(), accountId)
+        .map(CachedFileClaim::isCacheRequested)
+        .orElse(false);
   }
 
   private void expireIfS3Missing(CachedFile cf) {
@@ -631,5 +688,9 @@ public class FileDownloadService {
     int dot = path.lastIndexOf('.');
     int slash = path.lastIndexOf('/');
     return (dot > slash && dot >= 0) ? path.substring(dot) : "";
+  }
+
+  private static Duration max(Duration a, Duration b) {
+    return a.compareTo(b) >= 0 ? a : b;
   }
 }

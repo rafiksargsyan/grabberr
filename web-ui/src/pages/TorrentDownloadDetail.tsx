@@ -143,7 +143,8 @@ export function TorrentDownloadDetail() {
   // Poll active file downloads
   useEffect(() => {
     const activeIndexes = Object.entries(fileDownloads)
-      .filter(([, fd]) => fd.status === 'DOWNLOADING' || fd.status === 'TRANSFERRING')
+      .filter(([, fd]) => fd.status === 'SUBMITTED' || fd.status === 'DOWNLOADING' || fd.status === 'TRANSFERRING'
+        || (fd.status === 'DOWNLOADED' && fd.cacheRequested))
       .map(([idx]) => Number(idx));
     if (activeIndexes.length === 0) return;
     const interval = setInterval(() => {
@@ -165,6 +166,37 @@ export function TorrentDownloadDetail() {
       setCaching((prev) => ({ ...prev, [fileIndex]: false }));
     }
   };
+
+  // While queued/downloading: ask for caching once the download completes, or show that it's asked.
+  const cacheWhenDone = (fileIndex: number, fd: FileDownloadDTO) =>
+    fd.cacheRequested ? (
+      <Typography variant="caption" color="success.main" noWrap>Will cache</Typography>
+    ) : (
+      <Button
+        size="small"
+        variant="text"
+        color="warning"
+        onClick={() => handleCache(fileIndex)}
+        disabled={caching[fileIndex]}
+        sx={{ whiteSpace: 'nowrap' }}
+      >
+        {caching[fileIndex] ? <CircularProgress size={14} /> : 'Cache when done'}
+      </Button>
+    );
+
+  const claimAndCacheButton = (fileIndex: number) => (
+    <Button
+      size="small"
+      variant="outlined"
+      color="warning"
+      onClick={() => handleCache(fileIndex)}
+      disabled={claiming[fileIndex] || caching[fileIndex]}
+      startIcon={caching[fileIndex] ? <CircularProgress size={14} /> : undefined}
+      sx={{ ml: 1 }}
+    >
+      Claim &amp; cache
+    </Button>
+  );
 
   const handleExtend = async () => {
     if (!extendTarget || !id || !user || !accountId) return;
@@ -375,20 +407,24 @@ export function TorrentDownloadDetail() {
                             Download
                           </Button>
                         ) : fd?.status === 'DONE' && !fd.signedUrl ? (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            color="secondary"
-                            onClick={() => handleClaim(f.index)}
-                            disabled={claiming[f.index]}
-                            startIcon={claiming[f.index] ? <CircularProgress size={14} /> : undefined}
-                          >
-                            Claim
-                          </Button>
+                          <>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="secondary"
+                              onClick={() => handleClaim(f.index)}
+                              disabled={claiming[f.index]}
+                              startIcon={claiming[f.index] ? <CircularProgress size={14} /> : undefined}
+                            >
+                              Claim
+                            </Button>
+                            {claimAndCacheButton(f.index)}
+                          </>
                         ) : fd?.status === 'SUBMITTED' ? (
                           <Box display="flex" alignItems="center" gap={1}>
                             <CircularProgress size={16} />
                             <Typography variant="body2">Queued…</Typography>
+                            {cacheWhenDone(f.index, fd)}
                           </Box>
                         ) : fd?.status === 'DOWNLOADING' ? (
                           <Box display="flex" alignItems="center" gap={1} sx={{ minWidth: 120 }}>
@@ -403,6 +439,7 @@ export function TorrentDownloadDetail() {
                                 <Typography variant="body2">Downloading…</Typography>
                               </>
                             )}
+                            {cacheWhenDone(f.index, fd)}
                           </Box>
                         ) : fd?.status === 'DOWNLOADED' ? (
                           <Button
@@ -430,20 +467,26 @@ export function TorrentDownloadDetail() {
                             )}
                           </Box>
                         ) : fd?.status === 'FAILED' ? (
-                          <Button size="small" onClick={() => handleClaim(f.index)} disabled={claiming[f.index]}>
-                            Retry
-                          </Button>
+                          <>
+                            <Button size="small" onClick={() => handleClaim(f.index)} disabled={claiming[f.index]}>
+                              Retry
+                            </Button>
+                            {claimAndCacheButton(f.index)}
+                          </>
                         ) : (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            color="secondary"
-                            onClick={() => handleClaim(f.index)}
-                            disabled={claiming[f.index]}
-                            startIcon={claiming[f.index] ? <CircularProgress size={14} /> : undefined}
-                          >
-                            Claim
-                          </Button>
+                          <>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="secondary"
+                              onClick={() => handleClaim(f.index)}
+                              disabled={claiming[f.index]}
+                              startIcon={claiming[f.index] ? <CircularProgress size={14} /> : undefined}
+                            >
+                              Claim
+                            </Button>
+                            {claimAndCacheButton(f.index)}
+                          </>
                         )}
                       </TableCell>
                     </TableRow>

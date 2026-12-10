@@ -10,6 +10,10 @@ public class CachedFileClaim extends AccountScopedAggregateRoot {
   @JoinColumn(name = "cached_file_id", nullable = false)
   private CachedFile cachedFile;
 
+  // This account asked for the file to be cached (moved to S3) as soon as it is downloaded.
+  @Column(nullable = false)
+  private boolean cacheRequested;
+
   @SuppressWarnings("unused")
   CachedFileClaim() {}
 
@@ -20,5 +24,15 @@ public class CachedFileClaim extends AccountScopedAggregateRoot {
 
   public CachedFile getCachedFile() {
     return cachedFile;
+  }
+
+  public boolean isCacheRequested() {
+    return cacheRequested;
+  }
+
+  public void requestCache() {
+    if (cacheRequested) return;
+    this.cacheRequested = true;
+    touch();
   }
 }

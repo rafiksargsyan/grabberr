@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-cached-file-claim-cache-requested
+      author: rsargsyan
+      changes:
+        - addColumn:
+            tableName: cached_file_claim
+            columns:
+              - column:
+                  name: cache_requested
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
