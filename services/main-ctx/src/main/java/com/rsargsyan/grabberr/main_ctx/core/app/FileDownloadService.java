@@ -469,7 +469,16 @@ public class FileDownloadService {
       if (result.progress() != null) {
         cf.updateProgress(result.progress());
       }
+    } else if (result.status() == FileTransferClient.TransferStatus.SOURCE_NOT_FOUND) {
+      if (fileSizeBytes > 0 && objectStorageClient.getSize(cf.getS3Key()).filter(s -> s == fileSizeBytes).isPresent()) {
+        log.info("Local file of cachedFile=[{}] is gone but it is fully uploaded, marking done", cf.getId());
+        cf.markDone(cf.getPath(), fileSizeBytes, Instant.now().plus(cacheTtl));
+      } else {
+        redownload(cf);
+        return;
+      }
     } else if (result.status() == FileTransferClient.TransferStatus.FAILED
+        || result.status() == FileTransferClient.TransferStatus.CANCELLED
         || result.status() == FileTransferClient.TransferStatus.UNKNOWN) {
       long backoffSeconds = Math.min(
           transferBackoffInitialDelay.toSeconds() * (1L << cf.getTransferRetryCount()),
@@ -491,6 +500,28 @@ public class FileDownloadService {
       if (!anyActive) {
         torrentClient.removeTorrent(cf.getTorrent().getEffectiveHash(), true);
       }
+    }
+  }
+
+  /**
+   * The local file disappeared before it was uploaded: back to SUBMITTED, the next poll downloads it
+   * again. Claims (and their cache requests) are kept, so it is transferred again once downloaded.
+   */
+  private void redownload(CachedFile cf) {
+    log.warn("Local file [{}] of cachedFile=[{}] not found, downloading it again", cf.getPath(), cf.getId());
+    cf.resetForRedownload();
+    // Flush first: on a version conflict nothing must have been done in qBittorrent yet.
+    cachedFileRepository.saveAndFlush(cf);
+
+    // qBittorrent may still consider the file complete, in which case it wouldn't download it again.
+    String infoHash = cf.getTorrent().getEffectiveHash();
+    if (torrentClient.getTorrentState(infoHash).isEmpty()) return; // re-added by the next poll
+    boolean othersActive = cachedFileRepository.findByTorrentId(cf.getTorrent().getId()).stream()
+        .anyMatch(other -> !other.getId().equals(cf.getId()) && ACTIVE_STATUSES.contains(other.getStatus()));
+    if (othersActive) {
+      torrentClient.recheckTorrent(infoHash); // keeps the other files
+    } else {
+      torrentClient.removeTorrent(infoHash, true);
     }
   }
 

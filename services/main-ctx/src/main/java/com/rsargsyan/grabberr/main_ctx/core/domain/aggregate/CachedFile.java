@@ -114,6 +114,20 @@ public class CachedFile extends AggregateRoot {
     touch();
   }
 
+  /** The local file is gone: forget everything about the previous download and start over. */
+  public void resetForRedownload() {
+    resetForReclaim();
+    this.path = null;
+    this.s3Key = null;
+    this.fileSizeBytes = null;
+    this.progress = null;
+    this.metadata = null;
+    this.downloadingAt = null;
+    this.downloadedAt = null;
+    this.transferringStartedAt = null;
+    this.transferRetryCount = 0;
+  }
+
   public void extendS3Expiry(Instant newExpiry) {
     this.s3ExpiresAt = newExpiry;
     touch();

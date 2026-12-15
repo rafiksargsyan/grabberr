@@ -30,6 +30,8 @@ const (
 	statusDone      = "DONE"
 	statusFailed    = "FAILED"
 	statusCancelled = "CANCELLED"
+	// The local file doesn't exist (anymore): retrying is pointless, it has to be downloaded again
+	statusSourceNotFound = "SOURCE_NOT_FOUND"
 )
 
 var (
@@ -130,6 +132,9 @@ func handleTransfer(w http.ResponseWriter, r *http.Request) {
 		if err := cmd.Wait(); err != nil {
 			if val, ok := transfers.Load(req.SourcePath); ok && val.(transferState).Status == statusCancelled {
 				log.Printf("rclone cancelled: %s", src)
+			} else if _, statErr := os.Stat(src); os.IsNotExist(statErr) {
+				log.Printf("rclone failed, source file not found: %s -> %s: %v", src, dst, err)
+				transfers.Store(req.SourcePath, transferState{Status: statusSourceNotFound, Progress: 0})
 			} else {
 				log.Printf("rclone failed: %s -> %s: %v", src, dst, err)
 				transfers.Store(req.SourcePath, transferState{Status: statusFailed, Progress: 0})

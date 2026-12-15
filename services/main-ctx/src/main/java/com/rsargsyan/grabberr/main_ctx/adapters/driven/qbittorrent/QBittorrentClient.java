@@ -230,6 +230,11 @@ public class QBittorrentClient implements TorrentClient {
   }
 
   @Override
+  public void recheckTorrent(String infoHash) {
+    postForm("/api/v2/torrents/recheck", "hashes=" + infoHash);
+  }
+
+  @Override
   public void removeTorrent(String infoHash, boolean deleteFiles) {
     postForm("/api/v2/torrents/delete",
         "hashes=" + infoHash + "&deleteFiles=" + deleteFiles);

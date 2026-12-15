@@ -17,6 +17,8 @@ public interface TorrentClient {
   void enableFile(String infoHash, int fileIndex);
   FileProgress getFileProgress(String infoHash, int fileIndex);
   String getRelativeFilePath(String infoHash, int fileIndex);
+  /** Re-verifies the torrent's data on disk, so that missing files are noticed and downloaded again. */
+  void recheckTorrent(String infoHash);
   void removeTorrent(String infoHash, boolean deleteFiles);
   long getFreeSpaceBytes();
   Optional<String> getTorrentState(String infoHash);
