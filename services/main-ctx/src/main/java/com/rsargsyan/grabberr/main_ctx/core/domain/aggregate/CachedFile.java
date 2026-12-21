@@ -25,7 +25,7 @@ public class CachedFile extends AggregateRoot {
   private FileDownloadStatus status = FileDownloadStatus.SUBMITTED;
 
   // populated when DONE
-  @Getter private String path;
+  @Getter @Column(columnDefinition = "text") private String path;
   @Getter @Column(name = "s3_key") private String s3Key;
   @Getter private Long fileSizeBytes;
   @Getter private boolean storedInS3;

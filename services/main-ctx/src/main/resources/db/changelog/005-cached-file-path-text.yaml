@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-cached-file-path-text
+      author: rsargsyan
+      changes:
+        - modifyDataType:
+            tableName: cached_file
+            columnName: path
+            newDataType: TEXT
