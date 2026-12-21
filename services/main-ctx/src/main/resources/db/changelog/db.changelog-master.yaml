@@ -14,3 +14,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/005-cached-file-path-text.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/006-torrent-fetching-metadata-at.yaml
+      relativeToChangelogFile: false

@@ -7,6 +7,7 @@ import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,6 +37,10 @@ public class Torrent extends AggregateRoot {
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(columnDefinition = "jsonb")
   private List<TorrentFile> files = new ArrayList<>();
+
+  @Getter
+  @Column(name = "fetching_metadata_at")
+  private Instant fetchingMetadataAt; // when the torrent entered FETCHING_METADATA
 
   @SuppressWarnings("unused")
   Torrent() {}
@@ -67,6 +72,7 @@ public class Torrent extends AggregateRoot {
 
   public void markFetchingMetadata() {
     this.status = TorrentStatus.FETCHING_METADATA;
+    this.fetchingMetadataAt = Instant.now();
     touch();
   }
 

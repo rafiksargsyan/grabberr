@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-torrent-fetching-metadata-at
+      author: rsargsyan
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE torrent ADD COLUMN fetching_metadata_at TIMESTAMPTZ;
+              UPDATE torrent SET fetching_metadata_at = updated_at WHERE status = 'FETCHING_METADATA';

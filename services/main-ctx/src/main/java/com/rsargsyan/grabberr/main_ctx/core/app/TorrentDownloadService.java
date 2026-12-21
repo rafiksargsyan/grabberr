@@ -197,8 +197,13 @@ public class TorrentDownloadService {
 
     log.info("Polling torrent [{}] status={}", torrent.getInfoHash(), torrent.getStatus());
 
-    Duration timeout = torrent.getStatus() == TorrentStatus.QUEUED ? queuedTimeout : fetchingMetadataTimeout;
-    if (torrent.getCreatedAt().plus(timeout).isBefore(Instant.now())) {
+    // Each limit counts from when the torrent entered its current state: QUEUED starts at creation,
+    // FETCHING_METADATA when qBittorrent began fetching metadata.
+    boolean queued = torrent.getStatus() == TorrentStatus.QUEUED;
+    Duration timeout = queued ? queuedTimeout : fetchingMetadataTimeout;
+    Instant stateSince = queued || torrent.getFetchingMetadataAt() == null
+        ? torrent.getCreatedAt() : torrent.getFetchingMetadataAt();
+    if (stateSince.plus(timeout).isBefore(Instant.now())) {
       log.warn("Torrent [{}] timed out in {} state, marking failed", torrent.getInfoHash(), torrent.getStatus());
       torrent.markFailed();
       torrentClient.removeTorrent(torrent.getEffectiveHash(), false);
