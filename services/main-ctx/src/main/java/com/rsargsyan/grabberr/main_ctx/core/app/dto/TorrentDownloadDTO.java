@@ -12,7 +12,8 @@ public record TorrentDownloadDTO(
     String infoHash,
     TorrentStatus status,
     List<TorrentFile> files,
-    Instant createdAt
+    Instant createdAt,
+    Instant fetchingMetadataAt // when metadata fetching started; null if it never did
 ) {
   public static TorrentDownloadDTO from(TorrentDownload td) {
     return new TorrentDownloadDTO(
@@ -20,7 +21,8 @@ public record TorrentDownloadDTO(
         td.getTorrent().getInfoHash(),
         td.getTorrent().getStatus(),
         td.getTorrent().getFiles(),
-        td.getCreatedAt()
+        td.getCreatedAt(),
+        td.getTorrent().getFetchingMetadataAt()
     );
   }
 }
