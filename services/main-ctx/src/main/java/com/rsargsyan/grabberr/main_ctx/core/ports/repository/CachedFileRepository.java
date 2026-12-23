@@ -14,6 +14,8 @@ public interface CachedFileRepository extends JpaRepository<CachedFile, Long> {
   Optional<CachedFile> findByTorrentIdAndFileIndex(Long torrentId, Integer fileIndex);
   @Query("SELECT cf.id FROM CachedFile cf WHERE cf.status = :status")
   List<Long> findIdsByStatus(FileDownloadStatus status);
+  @Query("SELECT cf.id FROM CachedFile cf WHERE cf.status IN :statuses AND cf.metadata IS NULL")
+  List<Long> findIdsWithoutMetadataByStatusIn(List<FileDownloadStatus> statuses);
   boolean existsByTorrentIdAndStatus(Long torrentId, FileDownloadStatus status);
   boolean existsByTorrentIdAndStatusIn(Long torrentId, List<FileDownloadStatus> statuses);
   @Query("SELECT cf.id FROM CachedFile cf WHERE cf.status = 'DONE' AND cf.storedInS3 = true AND cf.s3ExpiresAt < :now")

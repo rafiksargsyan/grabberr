@@ -21,6 +21,9 @@ public class SchedulerConfig {
   @Value("${grabberr.infohash-sync-interval:PT1M}")
   private Duration infoHashSyncInterval;
 
+  @Value("${grabberr.torbox.poll-interval:PT30S}")
+  private Duration torboxPollInterval;
+
   @Bean
   public RecurringTask<Void> metadataPollingTask(MetadataPollingJob job) {
     return Tasks.recurring("metadata-polling", FixedDelay.of(metadataPollInterval))
@@ -37,5 +40,12 @@ public class SchedulerConfig {
   public RecurringTask<Void> infoHashSyncTask(InfoHashSyncJob job) {
     return Tasks.recurring("infohash-sync", FixedDelay.of(infoHashSyncInterval))
         .execute((instance, ctx) -> job.sync());
+  }
+
+  // Runs on its own so a slow TorBox or ffprobe never holds up the download polling
+  @Bean
+  public RecurringTask<Void> torboxMetadataTask(TorboxMetadataJob job) {
+    return Tasks.recurring("torbox-metadata", FixedDelay.of(torboxPollInterval))
+        .execute((instance, ctx) -> job.poll());
   }
 }

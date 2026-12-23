@@ -579,7 +579,8 @@ public class FileDownloadService {
           cf.updateProgress(1.0f);
           String relativePath = torrentClient.getRelativeFilePath(infoHash, cf.getFileIndex());
           String fileUrl = downloadsBaseUrl + "/" + relativePath;
-          String metadata = runFfprobe(fileUrl);
+          // Already read early (through TorBox): no need to probe again
+          String metadata = cf.getMetadata() != null ? cf.getMetadata() : runFfprobe(fileUrl);
           cf.markDownloaded(relativePath, metadata);
           log.info("CachedFile [{}] downloaded, metadata={}", cf.getId(), metadata != null ? "captured" : "unavailable");
           startTransferIfRequested(cf);
@@ -617,7 +618,8 @@ public class FileDownloadService {
       if (fileProgress.progress() >= 1.0f) {
         String relativePath = torrentClient.getRelativeFilePath(infoHash, cf.getFileIndex());
         String fileUrl = downloadsBaseUrl + "/" + relativePath;
-        String metadata = runFfprobe(fileUrl);
+        // Already read early (through TorBox): no need to probe again
+        String metadata = cf.getMetadata() != null ? cf.getMetadata() : runFfprobe(fileUrl);
         cf.markDownloaded(relativePath, metadata);
         log.info("CachedFile [{}] downloaded, metadata={}", cf.getId(), metadata != null ? "captured" : "unavailable");
         startTransferIfRequested(cf);

@@ -58,6 +58,12 @@ public class CachedFile extends AggregateRoot {
     touch();
   }
 
+  /** Metadata read before the download finished (see TorboxMetadataService). */
+  public void setEarlyMetadata(String metadata) {
+    this.metadata = metadata;
+    touch();
+  }
+
   public void markDownloading() {
     this.status = FileDownloadStatus.DOWNLOADING;
     this.downloadingAt = Instant.now();
